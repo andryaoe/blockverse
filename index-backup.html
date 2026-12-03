@@ -1,0 +1,592 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>BLOCKVERSE - ABC Island</title>
+
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.js"
+  }
+}
+</script>
+
+<style>
+* {
+  box-sizing: border-box;
+  -webkit-tap-highlight-color: transparent;
+}
+
+body {
+  margin: 0;
+  overflow: hidden;
+  font-family: system-ui, sans-serif;
+  background: #91d8ff;
+  touch-action: none;
+}
+
+#game {
+  position: fixed;
+  inset: 0;
+}
+
+canvas {
+  display: block;
+}
+
+.hud {
+  position: fixed;
+  top: 12px;
+  left: 12px;
+  right: 12px;
+  display: flex;
+  justify-content: space-between;
+  pointer-events: none;
+  gap: 8px;
+}
+
+.panel {
+  background: rgba(255,255,255,.92);
+  border: 2px solid white;
+  border-radius: 15px;
+  padding: 9px 13px;
+  box-shadow: 0 3px 10px #477d8c44;
+  font-weight: 800;
+  color: #28536b;
+}
+
+#message {
+  position: fixed;
+  top: 76px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: 90%;
+  text-align: center;
+  background: white;
+  border-radius: 16px;
+  padding: 10px 16px;
+  color: #28536b;
+  font-weight: 800;
+  box-shadow: 0 3px 10px #477d8c44;
+}
+
+#joystick {
+  position: fixed;
+  bottom: 155px;
+  left: 18px;
+  width: 112px;
+  height: 112px;
+  border-radius: 50%;
+  background: #ffffff66;
+  border: 3px solid #ffffffbb;
+  touch-action: none;
+}
+
+#stick {
+  position: absolute;
+  width: 46px;
+  height: 46px;
+  left: 30px;
+  top: 30px;
+  border-radius: 50%;
+  background: #ffca52;
+  border: 3px solid white;
+  box-shadow: 0 3px 7px #0003;
+}
+
+#keyboard {
+  position: fixed;
+  bottom: 8px;
+  left: 8px;
+  right: 8px;
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 5px;
+}
+
+.key {
+  height: 38px;
+  border: 0;
+  border-radius: 9px;
+  background: white;
+  color: #31546a;
+  font-size: 16px;
+  font-weight: 900;
+  box-shadow: 0 3px 0 #b7cbd4;
+  touch-action: manipulation;
+}
+
+.key:active {
+  transform: translateY(3px);
+  box-shadow: none;
+  background: #ffdf76;
+}
+
+.key:disabled {
+  opacity: .5;
+}
+
+#feedback {
+  position: fixed;
+  bottom: 140px;
+  right: 15px;
+  color: white;
+  font-weight: 900;
+  font-size: 17px;
+  text-shadow: 1px 2px 4px #234;
+  max-width: 52%;
+  text-align: right;
+}
+
+@media (min-width: 700px) {
+  #keyboard {
+    max-width: 500px;
+    left: 50%;
+    transform: translateX(-50%);
+  }
+  #joystick {
+    bottom: 25px;
+  }
+  #feedback {
+    bottom: 25px;
+  }
+}
+</style>
+</head>
+
+<body>
+
+<div id="game"></div>
+
+<div class="hud">
+  <div class="panel">🌍 ABC ISLAND</div>
+  <div class="panel">⭐ <span id="score">0</span></div>
+</div>
+
+<div id="message">Explore the island and find letter A!</div>
+
+<div id="joystick">
+  <div id="stick"></div>
+</div>
+
+<div id="feedback">Find the glowing letter!</div>
+
+<div id="keyboard"></div>
+
+<script type="module">
+import * as THREE from 'three';
+
+// BASIC SETUP
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x91d8ff);
+scene.fog = new THREE.Fog(0x91d8ff, 18, 42);
+
+const camera = new THREE.PerspectiveCamera(
+  55, window.innerWidth / window.innerHeight, .1, 100
+);
+
+camera.position.set(7, 9, 11);
+
+const renderer = new THREE.WebGLRenderer({
+  antialias: false,
+  powerPreference: "low-power"
+});
+
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+
+document.getElementById("game").appendChild(renderer.domElement);
+
+// LIGHTS
+scene.add(new THREE.HemisphereLight(0xffffff, 0x82a66c, 2));
+
+const sunlight = new THREE.DirectionalLight(0xffffff, 2);
+sunlight.position.set(5, 12, 7);
+scene.add(sunlight);
+
+// MATERIALS
+const mat = (color) => new THREE.MeshLambertMaterial({color});
+
+const grass = mat(0x65c95b);
+const dirt = mat(0x93613c);
+const wood = mat(0x98603a);
+const leaves = mat(0x35a957);
+const white = mat(0xffffff);
+const blue = mat(0x40a9ed);
+const yellow = mat(0xffcf48);
+const skin = mat(0xffc28c);
+
+// ISLAND
+const island = new THREE.Mesh(
+  new THREE.BoxGeometry(20, 1, 20),
+  dirt
+);
+island.position.y = -0.5;
+scene.add(island);
+
+const topGrass = new THREE.Mesh(
+  new THREE.BoxGeometry(20, .18, 20),
+  grass
+);
+topGrass.position.y = .08;
+scene.add(topGrass);
+
+// DECORATIVE GRASS BLOCKS
+for (let i = 0; i < 45; i++) {
+  const x = Math.random() * 17 - 8.5;
+  const z = Math.random() * 17 - 8.5;
+
+  const cube = new THREE.Mesh(
+    new THREE.BoxGeometry(.18, .18, .18),
+    leaves
+  );
+
+  cube.position.set(x, .2, z);
+  scene.add(cube);
+}
+
+// TREES
+function makeTree(x, z) {
+  const tree = new THREE.Group();
+
+  const trunk = new THREE.Mesh(
+    new THREE.BoxGeometry(.55, 1.5, .55),
+    wood
+  );
+  trunk.position.y = .8;
+  tree.add(trunk);
+
+  const top = new THREE.Mesh(
+    new THREE.BoxGeometry(2, 2, 2),
+    leaves
+  );
+  top.position.y = 2;
+  tree.add(top);
+
+  const extra = new THREE.Mesh(
+    new THREE.BoxGeometry(1.3, 1.3, 1.3),
+    mat(0x51b94c)
+  );
+  extra.position.set(.5, 2.5, .2);
+  tree.add(extra);
+
+  tree.position.set(x, 0, z);
+  scene.add(tree);
+}
+
+[
+  [-7,-6],[-7,5],[7,6],[7,-6],
+  [-4,7],[4,7],[-8,0],[8,0]
+].forEach(p => makeTree(p[0], p[1]));
+
+// PLAYER
+const player = new THREE.Group();
+
+const body = new THREE.Mesh(
+  new THREE.BoxGeometry(.8, .9, .5),
+  blue
+);
+body.position.y = 1.05;
+player.add(body);
+
+const head = new THREE.Mesh(
+  new THREE.BoxGeometry(.75, .75, .75),
+  skin
+);
+head.position.y = 1.9;
+player.add(head);
+
+const hair = new THREE.Mesh(
+  new THREE.BoxGeometry(.8, .25, .8),
+  mat(0x493323)
+);
+hair.position.y = 2.36;
+player.add(hair);
+
+const eyeMat = mat(0x24364b);
+
+for (const x of [-.17,.17]) {
+  const eye = new THREE.Mesh(
+    new THREE.BoxGeometry(.08,.1,.05),
+    eyeMat
+  );
+  eye.position.set(x,1.96,.39);
+  player.add(eye);
+}
+
+const legs = [];
+
+for (const x of [-.22,.22]) {
+  const leg = new THREE.Mesh(
+    new THREE.BoxGeometry(.28,.65,.3),
+    yellow
+  );
+  leg.position.set(x,.32,0);
+  player.add(leg);
+  legs.push(leg);
+}
+
+player.position.set(0,0,1);
+scene.add(player);
+
+// LETTER BLOCK TEXTURE
+function letterTexture(letter) {
+  const canvas = document.createElement("canvas");
+  canvas.width = 256;
+  canvas.height = 256;
+
+  const ctx = canvas.getContext("2d");
+
+  ctx.fillStyle = "#ffd34e";
+  ctx.fillRect(0,0,256,256);
+
+  ctx.fillStyle = "#ffffff";
+  ctx.fillRect(10,10,236,236);
+
+  ctx.fillStyle = "#ff9e35";
+  ctx.font = "bold 180px Arial";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText(letter,128,137);
+
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  return texture;
+}
+
+// LETTER BLOCK
+const letterBlock = new THREE.Group();
+
+const block = new THREE.Mesh(
+  new THREE.BoxGeometry(1.5,1.5,1.5),
+  yellow
+);
+letterBlock.add(block);
+
+const face = new THREE.Mesh(
+  new THREE.PlaneGeometry(1.15,1.15),
+  new THREE.MeshBasicMaterial({
+    map: letterTexture("A")
+  })
+);
+face.position.z = .76;
+letterBlock.add(face);
+
+letterBlock.position.set(0,.9,-4);
+scene.add(letterBlock);
+
+// LETTER TARGET
+const letters = ["A","B","C","D","E","F","G","H","I","J"];
+let current = 0;
+let score = 0;
+let busy = false;
+
+function setLetter(letter) {
+  face.material.map.dispose();
+  face.material.map = letterTexture(letter);
+  face.material.needsUpdate = true;
+}
+
+function message(text) {
+  document.getElementById("message").textContent = text;
+}
+
+// KEYBOARD
+const keyboard = document.getElementById("keyboard");
+
+"ABCDEFGHIJKLMNOPQRSTUVWXYZ".split("").forEach(letter => {
+  const button = document.createElement("button");
+  button.className = "key";
+  button.textContent = letter;
+
+  button.addEventListener("pointerdown", e => {
+    e.preventDefault();
+    answer(letter);
+  });
+
+  keyboard.appendChild(button);
+});
+
+// ANSWER
+function answer(letter) {
+  if (busy) return;
+
+  const distance = player.position.distanceTo(
+    new THREE.Vector3(0,0,-4)
+  );
+
+  if (distance > 3.2) {
+    message("Walk closer to the letter block!");
+    return;
+  }
+
+  const target = letters[current];
+
+  if (letter === target) {
+    busy = true;
+    score += 10;
+
+    document.getElementById("score").textContent = score;
+    document.getElementById("feedback").textContent =
+      "⭐ Excellent! +10 coins";
+
+    message("Great job! You found letter " + target + "!");
+
+    const startScale = letterBlock.scale.clone();
+    const start = performance.now();
+
+    function reward(now) {
+      const progress = Math.min((now-start)/350,1);
+      const scale = 1 + Math.sin(progress*Math.PI)*.5;
+
+      letterBlock.scale.setScalar(scale);
+
+      if (progress < 1) {
+        requestAnimationFrame(reward);
+      } else {
+        letterBlock.scale.copy(startScale);
+
+        current = (current+1) % letters.length;
+        setLetter(letters[current]);
+
+        message("Find letter " + letters[current] + "!");
+        document.getElementById("feedback").textContent =
+          "Keep exploring!";
+
+        busy = false;
+      }
+    }
+
+    requestAnimationFrame(reward);
+
+  } else {
+    message("Try again! Find letter " + target + ".");
+    document.getElementById("feedback").textContent =
+      "Almost! Try another letter.";
+  }
+}
+
+// TOUCH JOYSTICK
+const joystick = document.getElementById("joystick");
+const stick = document.getElementById("stick");
+
+let joyX = 0;
+let joyY = 0;
+let activePointer = null;
+
+joystick.addEventListener("pointerdown", e => {
+  activePointer = e.pointerId;
+  joystick.setPointerCapture(e.pointerId);
+  moveStick(e);
+});
+
+joystick.addEventListener("pointermove", e => {
+  if (e.pointerId === activePointer) moveStick(e);
+});
+
+function moveStick(e) {
+  const rect = joystick.getBoundingClientRect();
+  let x = e.clientX - (rect.left+rect.width/2);
+  let y = e.clientY - (rect.top+rect.height/2);
+
+  const max = 34;
+  const length = Math.hypot(x,y);
+
+  if (length > max) {
+    x = x/length*max;
+    y = y/length*max;
+  }
+
+  joyX = x/max;
+  joyY = y/max;
+
+  stick.style.transform = `translate(${x}px,${y}px)`;
+}
+
+function stopStick(e) {
+  if (e.pointerId !== activePointer) return;
+  activePointer = null;
+  joyX = 0;
+  joyY = 0;
+  stick.style.transform = "translate(0,0)";
+}
+
+joystick.addEventListener("pointerup",stopStick);
+joystick.addEventListener("pointercancel",stopStick);
+joystick.addEventListener("lostpointercapture",stopStick);
+
+// ANIMATION
+const clock = new THREE.Clock();
+
+function animate() {
+  requestAnimationFrame(animate);
+
+  const delta = Math.min(clock.getDelta(),.05);
+
+  // Move character
+  const speed = 4 * delta;
+
+  player.position.x += joyX * speed;
+  player.position.z += joyY * speed;
+
+  player.position.x = THREE.MathUtils.clamp(
+    player.position.x,-8.5,8.5
+  );
+
+  player.position.z = THREE.MathUtils.clamp(
+    player.position.z,-8.5,8.5
+  );
+
+  const moving = Math.abs(joyX)+Math.abs(joyY) > .1;
+
+  legs[0].rotation.x = moving ? Math.sin(performance.now()*.012)*.5 : 0;
+  legs[1].rotation.x = moving ? -Math.sin(performance.now()*.012)*.5 : 0;
+
+  if (moving) {
+    player.rotation.y = Math.atan2(joyX,joyY);
+  }
+
+  // Floating letter block
+  letterBlock.position.y = .9 +
+    Math.sin(performance.now()*.002)*.12;
+
+  letterBlock.rotation.y += delta*.35;
+
+  // Camera follow
+  const cameraTarget = new THREE.Vector3(
+    player.position.x+7,
+    player.position.y+8,
+    player.position.z+9
+  );
+
+  camera.position.lerp(cameraTarget,.045);
+
+  camera.lookAt(
+    player.position.x,
+    player.position.y+.7,
+    player.position.z
+  );
+
+  renderer.render(scene,camera);
+}
+
+animate();
+
+// RESIZE
+window.addEventListener("resize", () => {
+  camera.aspect = window.innerWidth/window.innerHeight;
+  camera.updateProjectionMatrix();
+
+  renderer.setSize(window.innerWidth,window.innerHeight);
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio,1.5));
+});
+
+message("Explore the island and find letter A!");
+
+</script>
+</body>
+</html>

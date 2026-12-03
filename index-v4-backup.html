@@ -1,0 +1,725 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>BLOCKVERSE - Snake Letter Adventure</title>
+
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.js"
+  }
+}
+</script>
+
+<style>
+* {
+  box-sizing: border-box;
+  -webkit-tap-highlight-color: transparent;
+}
+
+body {
+  margin: 0;
+  overflow: hidden;
+  font-family: system-ui, sans-serif;
+  background: #91d8ff;
+  touch-action: none;
+}
+
+#game {
+  position: fixed;
+  inset: 0;
+}
+
+canvas { display: block; }
+
+.hud {
+  position: fixed;
+  top: 10px;
+  left: 10px;
+  right: 10px;
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  pointer-events: none;
+}
+
+.panel {
+  background: rgba(255,255,255,.95);
+  border: 3px solid white;
+  border-radius: 18px;
+  padding: 8px 13px;
+  box-shadow: 0 4px 0 #6ba8bd55;
+  font-weight: 900;
+  color: #28536b;
+  font-size: 14px;
+}
+
+#soundToggle {
+  pointer-events: auto;
+  border: 3px solid white;
+  border-radius: 16px;
+  padding: 7px 12px;
+  background: #fff;
+  color: #28536b;
+  font-size: 20px;
+  font-weight: 900;
+  box-shadow: 0 4px 0 #6ba8bd55;
+  touch-action: manipulation;
+}
+#soundToggle:active { transform: translateY(3px); box-shadow: none; }
+#message {
+  position: fixed;
+  top: 62px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: 92%;
+  text-align: center;
+  background: #fff8d9;
+  border: 3px solid white;
+  border-radius: 20px;
+  padding: 9px 17px;
+  color: #87551c;
+  font-size: clamp(17px, 4.5vw, 23px);
+  font-weight: 1000;
+  box-shadow: 0 4px 0 #d9b65a66;
+}
+
+#feedback {
+  position: fixed;
+  bottom: 160px;
+  left: 10px;
+  right: 10px;
+  text-align: center;
+  color: white;
+  font-weight: 1000;
+  font-size: clamp(15px, 4vw, 20px);
+  text-shadow: 1px 2px 4px #234;
+  pointer-events: none;
+}
+
+#keyboard {
+  position: fixed;
+  bottom: 6px;
+  left: 6px;
+  right: 6px;
+  display: grid;
+  grid-template-columns: repeat(9, minmax(0, 1fr));
+  gap: 4px;
+  padding: 6px;
+  border: 2px solid #ffffff;
+  border-radius: 18px;
+  background: rgba(255,255,255,.76);
+  box-shadow: 0 4px 0 #7ab3c455;
+  backdrop-filter: blur(4px);
+}
+
+.key {
+  min-width: 0;
+  height: clamp(31px, 5.2vh, 42px);
+  border: 2px solid rgba(255,255,255,.95);
+  border-radius: 11px;
+  color: white;
+  font-size: clamp(16px, 4.2vw, 22px);
+  font-weight: 1000;
+  text-shadow: 0 2px 2px #0002;
+  box-shadow: 0 4px 0 rgba(0,0,0,.14);
+  touch-action: manipulation;
+  transition: transform .08s, filter .08s, box-shadow .08s;
+}
+
+.key:active, .key.pressed {
+  transform: translateY(4px) scale(.96);
+  box-shadow: 0 0 0 rgba(0,0,0,.1);
+  filter: brightness(1.12);
+}
+
+.key:disabled { opacity: .65; }
+
+.key.correct {
+  background: #42c978 !important;
+  animation: pop .35s ease;
+}
+
+.key.wrong {
+  animation: wiggle .25s ease;
+  filter: saturate(.7);
+}
+
+@keyframes pop {
+  0% { transform: scale(1); }
+  50% { transform: scale(1.18) rotate(-4deg); }
+  100% { transform: scale(1); }
+}
+
+@keyframes wiggle {
+  0%,100% { transform: translateX(0); }
+  25% { transform: translateX(-4px); }
+  75% { transform: translateX(4px); }
+}
+
+@media (max-height: 600px) {
+  #keyboard { gap: 3px; padding: 4px; }
+  .key { height: 29px; border-radius: 8px; font-size: 16px; }
+  #feedback { bottom: 116px; font-size: 14px; }
+  #message { top: 54px; padding: 6px 12px; }
+}
+
+@media (min-width: 700px) {
+  #keyboard {
+    max-width: 650px;
+    left: 50%;
+    transform: translateX(-50%);
+  }
+  #feedback { bottom: 160px; }
+}
+</style>
+</head>
+
+<body>
+<div id="game"></div>
+
+<div class="hud">
+  <div class="panel">🐍 BLOCKVERSE</div>
+  <div style="display:flex;gap:7px;align-items:flex-start"><div class="panel">⭐ <span id="score">0</span></div><button id="soundToggle" aria-label="Toggle sound">🔇</button></div>
+</div>
+
+<div id="message">FIND LETTER A!</div>
+<div id="feedback">Tap the matching letter!</div>
+<div id="keyboard"></div>
+
+<script type="module">
+import * as THREE from 'three';
+
+// BASIC SCENE
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x9cddff);
+scene.fog = new THREE.Fog(0x9cddff, 24, 55);
+
+const camera = new THREE.PerspectiveCamera(
+  55, window.innerWidth / window.innerHeight, .1, 100
+);
+camera.position.set(7, 10, 12);
+
+const renderer = new THREE.WebGLRenderer({
+  antialias: false,
+  powerPreference: "low-power"
+});
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.25));
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+document.getElementById("game").appendChild(renderer.domElement);
+
+// LIGHTS
+scene.add(new THREE.HemisphereLight(0xffffff, 0x82a66c, 2));
+const sunlight = new THREE.DirectionalLight(0xffffff, 2);
+sunlight.position.set(5, 12, 7);
+scene.add(sunlight);
+
+// MATERIALS
+const mat = color => new THREE.MeshLambertMaterial({ color });
+const grass = mat(0x65c95b);
+const dirt = mat(0x93613c);
+const wood = mat(0x98603a);
+const leaves = mat(0x35a957);
+const yellow = mat(0xffcf48);
+const cream = mat(0xfff2c9);
+const pink = mat(0xff8eb2);
+const skyWhite = mat(0xffffff);
+const pebbleMat = mat(0xb8c9cf);
+
+// ISLAND
+const island = new THREE.Mesh(new THREE.BoxGeometry(20, 1, 20), dirt);
+island.position.y = -.5;
+scene.add(island);
+
+const topGrass = new THREE.Mesh(new THREE.BoxGeometry(20, .18, 20), grass);
+topGrass.position.y = .08;
+scene.add(topGrass);
+
+// SMALL GRASS BLOCKS
+for (let i = 0; i < 45; i++) {
+  const cube = new THREE.Mesh(new THREE.BoxGeometry(.18, .18, .18), leaves);
+  cube.position.set(Math.random() * 17 - 8.5, .2, Math.random() * 17 - 8.5);
+  scene.add(cube);
+}
+
+// TREES
+function makeTree(x, z, tint=0x35a957) {
+  const tree = new THREE.Group();
+  const trunk = new THREE.Mesh(new THREE.CylinderGeometry(.22,.32,1.25,7), wood);
+  trunk.position.y=.62; tree.add(trunk);
+  const crownMat = mat(tint);
+  const crown = new THREE.Mesh(new THREE.IcosahedronGeometry(1.05,1), crownMat);
+  crown.position.y=1.75; crown.scale.set(1.05,1.12,1.0); tree.add(crown);
+  const crown2 = new THREE.Mesh(new THREE.IcosahedronGeometry(.72,1), mat(0x65cf65));
+  crown2.position.set(.48,2.15,.12); tree.add(crown2);
+  tree.position.set(x,0,z); scene.add(tree);
+  return tree;
+}
+
+[
+  [-7,-6],[-7,5],[7,6],[7,-6],
+  [-4,7],[4,7],[-8,0],[8,0]
+ ].forEach(p => makeTree(p[0], p[1]));
+
+// Toy-world details: winding path, fence, flowers, pebbles and drifting clouds
+const pathMat = mat(0xf2d39a);
+const path = new THREE.Mesh(new THREE.BoxGeometry(3.1,.035,15), pathMat);
+path.position.set(2,.19,0); path.rotation.y=-.34; scene.add(path);
+for (let i=0;i<18;i++) {
+  const x = (i%2===0 ? -9.1 : 9.1);
+  const z = -8.2 + i*.95;
+  const post = new THREE.Mesh(new THREE.CylinderGeometry(.11,.13,.72,7), wood);
+  post.position.set(x,.45,z); scene.add(post);
+  const cap = new THREE.Mesh(new THREE.SphereGeometry(.15,7,6), yellow);
+  cap.position.set(x,.84,z); scene.add(cap);
+}
+const flowers=[];
+for(let i=0;i<24;i++){
+  const flower=new THREE.Group();
+  const stem=new THREE.Mesh(new THREE.CylinderGeometry(.025,.035,.34,5),leaves); stem.position.y=.17; flower.add(stem);
+  const center=new THREE.Mesh(new THREE.SphereGeometry(.09,7,6),yellow); center.position.y=.38; flower.add(center);
+  const petalMat=mat([0xff8eb2,0xffffff,0xffc65c,0x9b8cff][i%4]);
+  for(let j=0;j<5;j++){const petal=new THREE.Mesh(new THREE.SphereGeometry(.095,7,6),petalMat); const a=j*Math.PI*2/5; petal.position.set(Math.cos(a)*.14,.38+Math.sin(a)*.025,Math.sin(a)*.14); flower.add(petal);}
+  flower.position.set((Math.random()-.5)*16,.2,(Math.random()-.5)*16);
+  if(Math.abs(flower.position.x)<3 && Math.abs(flower.position.z)<3) flower.position.x+=4;
+  scene.add(flower); flowers.push(flower);
+}
+for(let i=0;i<12;i++){
+  const pebble=new THREE.Mesh(new THREE.DodecahedronGeometry(.22+Math.random()*.18,0),pebbleMat);
+  pebble.scale.y=.45; pebble.position.set((Math.random()-.5)*17,.22,(Math.random()-.5)*17); scene.add(pebble);
+}
+const clouds=[];
+for(let i=0;i<5;i++){
+  const cloud=new THREE.Group();
+  for(const [x,y,z,r] of [[0,0,0,.72],[.62,.08,0,.55],[-.58,.03,.04,.5],[.12,.32,0,.48]]){
+    const puff=new THREE.Mesh(new THREE.SphereGeometry(r,9,7),skyWhite); puff.position.set(x,y,z); cloud.add(puff);
+  }
+  cloud.position.set(-11+i*5,7+(i%2)*1.1,-9+(i%3)*5); scene.add(cloud); clouds.push(cloud);
+}
+
+// SNAKE CHARACTER
+const snake = new THREE.Group();
+const snakeGreen = mat(0x35bd68);
+const snakeLight = mat(0x78e58b);
+const snakeDark = mat(0x198b4a);
+const eyeWhite = new THREE.MeshBasicMaterial({ color: 0xffffff });
+const eyeBlack = new THREE.MeshBasicMaterial({ color: 0x183344 });
+
+const head = new THREE.Mesh(new THREE.SphereGeometry(.48, 12, 10), snakeGreen);
+head.scale.set(1.08, .85, 1.15);
+head.position.set(0, .55, 0);
+snake.add(head);
+
+// Big friendly eyes
+const eyeParts=[];
+for (const x of [-.22, .22]) {
+  const eye = new THREE.Mesh(new THREE.SphereGeometry(.12, 8, 8), eyeWhite);
+  eye.position.set(x, .69, .37);
+  snake.add(eye); eyeParts.push(eye);
+
+  const pupil = new THREE.Mesh(new THREE.SphereGeometry(.055, 8, 8), eyeBlack);
+  pupil.position.set(x, .68, .47);
+  snake.add(pupil); eyeParts.push(pupil);
+}
+
+// Rounded body segments
+const bodySegments = [];
+for (let i = 0; i < 5; i++) {
+  const segment = new THREE.Mesh(
+    new THREE.SphereGeometry(.36 - i * .025, 10, 8),
+    i % 2 === 0 ? snakeLight : snakeGreen
+  );
+  segment.position.set(0, .43, -.48 - i * .48);
+  snake.add(segment);
+  bodySegments.push(segment);
+}
+
+// Tiny tail tip
+const tail = new THREE.Mesh(new THREE.SphereGeometry(.19, 8, 8), snakeDark);
+tail.position.set(0, .4, -3.05);
+snake.add(tail);
+
+snake.position.set(0, 0, 1);
+scene.add(snake);
+
+// LETTER BLOCK TEXTURE
+function letterTexture(letter) {
+  const canvas = document.createElement("canvas");
+  canvas.width = 256;
+  canvas.height = 256;
+  const ctx = canvas.getContext("2d");
+
+  ctx.fillStyle = "#ffd34e";
+  ctx.fillRect(0, 0, 256, 256);
+  ctx.fillStyle = "#ffffff";
+  ctx.fillRect(10, 10, 236, 236);
+  ctx.fillStyle = "#ff9e35";
+  ctx.font = "bold 180px Arial";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText(letter, 128, 137);
+
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  return texture;
+}
+
+// RANDOM COLLECTIBLE TARGETS: fruit, star, balloon and gem
+const letterBlock = new THREE.Group();
+const face = new THREE.Mesh(
+  new THREE.PlaneGeometry(.72, .72),
+  new THREE.MeshBasicMaterial({ map: letterTexture("A"), transparent: true })
+);
+face.position.set(0, 1.05, .62);
+letterBlock.add(face);
+letterBlock.position.set(0, .9, -4);
+scene.add(letterBlock);
+
+const targetTypes = ["apple", "star", "balloon", "gem"];
+let currentTargetType = "";
+
+function clearTargetVisual() {
+  while (letterBlock.children.length > 1) {
+    const child = letterBlock.children[1];
+    letterBlock.remove(child);
+    child.traverse(obj => {
+      if (obj.geometry) obj.geometry.dispose();
+      if (obj.material && obj.material !== face.material) {
+        if (Array.isArray(obj.material)) obj.material.forEach(m => m.dispose());
+        else obj.material.dispose();
+      }
+    });
+  }
+}
+
+function makeStarShape() {
+  const shape = new THREE.Shape();
+  for (let i = 0; i < 10; i++) {
+    const angle = Math.PI / 2 + i * Math.PI / 5;
+    const radius = i % 2 === 0 ? .9 : .42;
+    const x = Math.cos(angle) * radius;
+    const y = Math.sin(angle) * radius;
+    if (i === 0) shape.moveTo(x, y);
+    else shape.lineTo(x, y);
+  }
+  shape.closePath();
+  return new THREE.ShapeGeometry(shape);
+}
+
+function setTargetVisual(type) {
+  clearTargetVisual();
+  currentTargetType = type;
+
+  if (type === "apple") {
+    const apple = new THREE.Mesh(new THREE.SphereGeometry(.72, 14, 12), mat(0xf04f55));
+    apple.scale.set(1, 1.05, .8);
+    apple.position.y = .48;
+    letterBlock.add(apple);
+
+    const stem = new THREE.Mesh(new THREE.CylinderGeometry(.055, .07, .35, 6), mat(0x79502b));
+    stem.position.set(0, 1.22, 0);
+    letterBlock.add(stem);
+
+    const leaf = new THREE.Mesh(new THREE.SphereGeometry(.22, 8, 6), mat(0x36b85c));
+    leaf.scale.set(1.5, .45, .7);
+    leaf.position.set(.22, 1.25, 0);
+    leaf.rotation.z = -.35;
+    letterBlock.add(leaf);
+    face.position.set(0, .62, .61);
+  } else if (type === "star") {
+    const star = new THREE.Mesh(
+      makeStarShape(),
+      new THREE.MeshLambertMaterial({ color: 0xffd43b, side: THREE.DoubleSide })
+    );
+    star.scale.set(1.05, 1.05, 1);
+    star.position.set(0, .72, .05);
+    letterBlock.add(star);
+    face.position.set(0, .72, .12);
+  } else if (type === "balloon") {
+    const balloon = new THREE.Mesh(
+      new THREE.SphereGeometry(.72, 14, 12),
+      mat([0xff6b9a, 0x59bce9, 0xa47be8][Math.floor(Math.random()*3)])
+    );
+    balloon.scale.set(.82, 1.08, .72);
+    balloon.position.y = .9;
+    letterBlock.add(balloon);
+
+    const knot = new THREE.Mesh(new THREE.ConeGeometry(.13, .25, 6), mat(0xff6b9a));
+    knot.position.y = .12;
+    knot.rotation.x = Math.PI;
+    letterBlock.add(knot);
+
+    const string = new THREE.Mesh(new THREE.CylinderGeometry(.018, .018, .85, 5), mat(0xffffff));
+    string.position.set(0, -.36, 0);
+    letterBlock.add(string);
+    face.position.set(0, .92, .53);
+  } else {
+    const gem = new THREE.Mesh(
+      new THREE.OctahedronGeometry(.88, 0),
+      mat([0x55c9e9, 0xa47be8, 0x58d6b0][Math.floor(Math.random()*3)])
+    );
+    gem.position.y = .72;
+    gem.rotation.y = Math.PI / 4;
+    letterBlock.add(gem);
+    face.position.set(0, .72, .7);
+  }
+}
+
+// LETTERS AND GAME STATE
+const letters = "ABCDEFGHIJKLMNOPQRSTUVWXYZ".split("");
+let current = letters[Math.floor(Math.random() * letters.length)];
+let score = 0;
+let busy = false;
+let rewardMode = false;
+let rewardTimer = 0;
+let wanderTimer = 0;
+let heading = Math.random() * Math.PI * 2;
+let desiredHeading = heading;
+const targetPosition = new THREE.Vector3(0, 0, -4);
+
+function setLetter(letter) {
+  if (face.material.map) face.material.map.dispose();
+  face.material.map = letterTexture(letter);
+  face.material.needsUpdate = true;
+}
+
+function chooseNewLetter(previous) {
+  let next = previous;
+  while (next === previous) {
+    next = letters[Math.floor(Math.random() * letters.length)];
+  }
+  return next;
+}
+
+function message(text) {
+  document.getElementById("message").textContent = text;
+}
+
+// Friendly sound effects are created locally; no audio files or network needed.
+let soundOn = false;
+let audioCtx = null;
+function tone(freq, duration=.12, type="sine", volume=.045, slide=0) {
+  if(!soundOn) return;
+  try {
+    audioCtx ||= new (window.AudioContext || window.webkitAudioContext)();
+    if(audioCtx.state === "suspended") audioCtx.resume();
+    const osc=audioCtx.createOscillator(), gain=audioCtx.createGain();
+    osc.type=type; osc.frequency.setValueAtTime(freq,audioCtx.currentTime);
+    if(slide) osc.frequency.exponentialRampToValueAtTime(Math.max(40,freq+slide),audioCtx.currentTime+duration);
+    gain.gain.setValueAtTime(volume,audioCtx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(.001,audioCtx.currentTime+duration);
+    osc.connect(gain); gain.connect(audioCtx.destination); osc.start(); osc.stop(audioCtx.currentTime+duration);
+  } catch(e) {}
+}
+function playCorrect(){ tone(660,.12,"sine",.055,180); setTimeout(()=>tone(880,.18,"sine",.05,220),90); }
+function playWrong(){ tone(260,.12,"triangle",.025,-55); }
+function speakLetter(letter){
+  if(!soundOn || !("speechSynthesis" in window)) return;
+  window.speechSynthesis.cancel();
+  const utterance=new SpeechSynthesisUtterance("Find letter " + letter);
+  utterance.lang="en-US"; utterance.rate=.82; utterance.pitch=1.15; utterance.volume=.75;
+  window.speechSynthesis.speak(utterance);
+}
+document.getElementById("soundToggle").addEventListener("click",()=>{
+  soundOn=!soundOn;
+  document.getElementById("soundToggle").textContent=soundOn?"🔊":"🔇";
+  if(soundOn){ tone(520,.1); speakLetter(current); }
+  else if("speechSynthesis" in window) window.speechSynthesis.cancel();
+});
+const sparkles=[];
+function sparkleBurst(position){
+  for(let i=0;i<14;i++){
+    const particle=new THREE.Mesh(new THREE.SphereGeometry(.07+Math.random()*.06,6,5),mat([0xffdf55,0xff8eb2,0x8ee7ff,0xffffff][i%4]));
+    particle.position.copy(position); scene.add(particle);
+    sparkles.push({mesh:particle,velocity:new THREE.Vector3((Math.random()-.5)*3,1+Math.random()*2,(Math.random()-.5)*3),life:.85});
+  }
+}
+
+// COLORFUL KIDS KEYBOARD
+const keyboard = document.getElementById("keyboard");
+const palette = [
+  "#f36f6f", "#f5a742", "#e8c943", "#54bd78",
+  "#42a9df", "#777fe0", "#a778d5"
+];
+
+"ABCDEFGHIJKLMNOPQRSTUVWXYZ".split("").forEach((letter, index) => {
+  const button = document.createElement("button");
+  button.className = "key";
+  button.textContent = letter;
+  button.style.background = palette[index % palette.length];
+  button.setAttribute("aria-label", "Letter " + letter);
+
+  button.addEventListener("pointerdown", event => {
+    event.preventDefault();
+    answer(letter, button);
+  });
+
+  keyboard.appendChild(button);
+});
+
+// ANSWER CHECK
+function answer(letter, button) {
+  if (busy) return;
+
+  const target = current;
+
+  if (letter === target) {
+    busy = true;
+    rewardMode = true;
+    rewardTimer = 0;
+    score += 10;
+
+    document.getElementById("score").textContent = score;
+    document.getElementById("feedback").textContent = "⭐ GREAT JOB! +10 STARS!";
+    playCorrect(); sparkleBurst(letterBlock.position.clone().add(new THREE.Vector3(0,1,0)));
+    message("YAY! YOU FOUND " + target + "!");
+
+    button.classList.add("correct");
+    setTimeout(() => button.classList.remove("correct"), 450);
+
+    // Snake heads toward the letter block as a little reward journey
+    const dx = targetPosition.x - snake.position.x;
+    const dz = targetPosition.z - snake.position.z;
+    desiredHeading = Math.atan2(dx, dz);
+  } else {
+    document.getElementById("feedback").textContent = "😊 GOOD TRY! FIND " + target + "!";
+    playWrong();
+    message("TRY AGAIN! FIND LETTER " + target + "!");
+
+    button.classList.add("wrong");
+    setTimeout(() => button.classList.remove("wrong"), 300);
+  }
+}
+
+// SNAKE MOVEMENT
+function wrapAngle(angle) {
+  while (angle > Math.PI) angle -= Math.PI * 2;
+  while (angle < -Math.PI) angle += Math.PI * 2;
+  return angle;
+}
+
+function updateSnake(delta, elapsed) {
+  const speed = rewardMode ? 3.0 : 1.05;
+
+  if (rewardMode) {
+    const dx = targetPosition.x - snake.position.x;
+    const dz = targetPosition.z - snake.position.z;
+    desiredHeading = Math.atan2(dx, dz);
+
+    const distance = Math.hypot(dx, dz);
+    rewardTimer += delta;
+
+    if (distance < 1.35 || rewardTimer > 5) {
+      rewardMode = false;
+      busy = false;
+      letterBlock.scale.setScalar(1);
+
+      current = chooseNewLetter(current);
+      setLetter(current);
+      setTargetVisual(targetTypes[Math.floor(Math.random() * targetTypes.length)]);
+      message("FIND LETTER " + current + "!");
+      speakLetter(current);
+      document.getElementById("feedback").textContent = "🐍 Keep looking!";
+      // Move the next collectible to a new safe place
+      letterBlock.position.x = Math.random() * 10 - 5;
+      letterBlock.position.z = Math.random() * 10 - 5;
+      targetPosition.set(letterBlock.position.x, 0, letterBlock.position.z);
+    }
+  } else {
+    wanderTimer -= delta;
+    if (wanderTimer <= 0) {
+      desiredHeading += (Math.random() - .5) * 2.4;
+      wanderTimer = 1.8 + Math.random() * 2.5;
+    }
+  }
+
+  // Smoothly turn toward the next direction
+  const difference = wrapAngle(desiredHeading - heading);
+  heading += difference * Math.min(1, delta * (rewardMode ? 3.5 : 1.4));
+
+  snake.rotation.y = heading;
+  snake.position.x += Math.sin(heading) * speed * delta;
+  snake.position.z += Math.cos(heading) * speed * delta;
+
+  // Softly bounce away from island edges
+  if (snake.position.x > 8 || snake.position.x < -8) {
+    desiredHeading = -heading;
+    snake.position.x = THREE.MathUtils.clamp(snake.position.x, -8, 8);
+  }
+  if (snake.position.z > 8 || snake.position.z < -8) {
+    desiredHeading = Math.PI - heading;
+    snake.position.z = THREE.MathUtils.clamp(snake.position.z, -8, 8);
+  }
+
+  // The body follows the head in a soft, playful S-curve.
+  bodySegments.forEach((segment, i) => {
+    const behind=(i+1)*.52;
+    const sway=Math.sin(elapsed*4.2-i*.72)*(.12+i*.012);
+    segment.position.x=sway;
+    segment.position.z=-behind;
+    segment.position.y=.42 + Math.sin(elapsed*5-i*.65)*.055;
+  });
+  tail.position.x=Math.sin(elapsed*4.2-4)*.2;
+  tail.position.z=-3.25;
+  head.position.y=.55 + Math.sin(elapsed*5)*.045;
+  const blink=(Math.sin(elapsed*1.7)> .985)? .12 : 1;
+  eyeParts.forEach(part=>{part.scale.y=blink;});
+
+  // Collectibles float and rotate; they bounce more during a reward
+  const bounce = rewardMode
+    ? Math.abs(Math.sin(elapsed * 10)) * .28
+    : Math.sin(elapsed * 2.8) * .10;
+  letterBlock.position.y = .9 + bounce;
+  letterBlock.rotation.y += delta * (rewardMode ? 1.8 : .45);
+  const pulse = rewardMode ? 1 + Math.sin(elapsed * 12) * .12 : 1;
+  letterBlock.scale.setScalar(pulse);
+}
+
+// MAIN ANIMATION
+const clock = new THREE.Clock();
+
+function animate() {
+  requestAnimationFrame(animate);
+  const delta = Math.min(clock.getDelta(), .05);
+  const elapsed = clock.elapsedTime;
+
+  updateSnake(delta, elapsed);
+  clouds.forEach((cloud,i)=>{cloud.position.x+=delta*(.12+i*.018); if(cloud.position.x>13) cloud.position.x=-13;});
+  flowers.forEach((flower,i)=>{flower.rotation.z=Math.sin(elapsed*1.8+i)*.07;});
+  for(let i=sparkles.length-1;i>=0;i--){
+    const p=sparkles[i]; p.life-=delta; p.mesh.position.addScaledVector(p.velocity,delta); p.velocity.y-=2.4*delta; p.mesh.scale.setScalar(Math.max(.01,p.life));
+    if(p.life<=0){scene.remove(p.mesh);p.mesh.geometry.dispose();p.mesh.material.dispose();sparkles.splice(i,1);}
+  }
+
+  // Camera follows snake with a gentle smooth movement
+  const cameraTarget = new THREE.Vector3(
+    snake.position.x + 7,
+    9,
+    snake.position.z + 10
+  );
+  camera.position.lerp(cameraTarget, .035);
+  camera.lookAt(snake.position.x, .4, snake.position.z);
+
+  renderer.render(scene, camera);
+}
+
+animate();
+
+// RESIZE
+window.addEventListener("resize", () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.25));
+});
+
+setTargetVisual(targetTypes[Math.floor(Math.random() * targetTypes.length)]);
+setLetter(current);
+message("FIND LETTER " + current + "!");
+</script>
+</body>
+</html>
